@@ -1,0 +1,73 @@
+// EasyLinkSource.h
+//
+// Concrete BoardSource backed by the Chessnut EasyLink SDK (real hardware).
+//
+// Responsibilities:
+//   - Drive the SDK init sequence: connect -> register callback -> real-time.
+//   - Translate the SDK's C callback (a bare function pointer that cannot
+//     capture state) into a call on this object's FrameHandler.
+//   - Clean teardown on stop()/destruction.
+//
+// THE CALLBACK TRAMPOLINE
+// -----------------------
+// The SDK callback type is `void(ABI*)(const char*, size_t)` -- a plain C
+// function pointer. It cannot be a capturing lambda or a bound member, so it
+// cannot carry a `this`. The standard workaround is a static "trampoline"
+// function plus a single instance pointer: the SDK calls the static function,
+// which forwards to the live instance. The trampoline MUST carry the SDK's
+// `ABI` calling convention so its type matches cl_realtimeCallback exactly
+// (matters for __cdecl on 32-bit Windows). Because a machine has exactly one
+// board connected through one SDK, a single instance pointer is sufficient and
+// is the pattern the SDK's own example uses.
+//
+// This implies EasyLinkSource is effectively a singleton at runtime: creating
+// two simultaneously is unsupported (the second would steal the trampoline).
+// That matches reality -- there is one SDK, one board.
+
+#ifndef DRIVER_EASYLINK_SOURCE_H
+#define DRIVER_EASYLINK_SOURCE_H
+
+#include "BoardSource.h"
+
+#include <cstddef>
+
+// Brings in the EXTERN_FLAGS / ABI macros and the SDK signatures. Included in
+// the header (not just the .cpp) because the trampoline declaration below needs
+// the ABI calling-convention macro. The SDK header already wraps itself in
+// extern "C" via its #ifdef __cplusplus guard.
+#include "easy_link_c.h"
+
+class EasyLinkSource : public BoardSource {
+  public:
+    EasyLinkSource();
+    ~EasyLinkSource() override;
+
+    // Non-copyable, non-movable: it owns a process-wide hardware/callback
+    // registration, so duplicating it makes no sense.
+    EasyLinkSource(const EasyLinkSource &) = delete;
+    EasyLinkSource &operator=(const EasyLinkSource &) = delete;
+    EasyLinkSource(EasyLinkSource &&) = delete;
+    EasyLinkSource &operator=(EasyLinkSource &&) = delete;
+
+    void setFrameHandler(FrameHandler handler) override;
+    bool start() override;
+    void stop() override;
+    bool isRunning() const override;
+
+  private:
+    // The static trampoline the SDK calls; forwards to instance_. Carries the
+    // SDK ABI so it is assignable to cl_realtimeCallback.
+    static void ABI onRealtimeData(const char *fen, std::size_t len);
+
+    // Instance-side handling of a single SDK frame.
+    void dispatchFrame(const char *fen, std::size_t len);
+
+    FrameHandler handler_;
+    bool running_ = false;
+
+    // The one live instance the trampoline forwards to. Set in start(),
+    // cleared in stop()/dtor.
+    static EasyLinkSource *instance_;
+};
+
+#endif // DRIVER_EASYLINK_SOURCE_H
