@@ -1,104 +1,97 @@
-#include <stdio.h>
-#include <stdlib.h>
+// main.cpp
+//
+// Entry point: constructs the pipeline and runs it.
+//
+//   BoardSource --(raw FEN)--> Debouncer --(stable FEN)--> MoveDetector
+//        --(move/takeback)--> ScidBridge --(stdout)--> scidCommunity
+//
+// All the logic lives in the testable classes; main just wires them and owns
+// the run loop. Build with -DUSE_FAKE_BOARD to swap in FakeBoardSource for a
+// hardware-free smoke test driven from stdin.
 
-#include "EasyLink.h"
-#include "easy_link_c.h"
+#include "Debouncer.h"
+#include "MoveDetector.h"
+#include "ScidBridge.h"
 
-enum {
-  kRecommendedSdkVersionLength = 20,
-  kRecommendedMcuVersionLength = 100,
-  kRecommendedBleVersionLength = 100
-};
+#ifdef USE_FAKE_BOARD
+#include "FakeBoardSource.h"
+#else
+#include "EasyLinkSource.h"
+#endif
 
-/* Returns 1 on success, 0 on failure */
-static int connect_to_chessboard(void) {
-  printf("[DEBUG] Connecting to chessboard via HID ...\n");
-  if (cl_connect() == 1) {
-    printf("Successfully connected to chessboard\n");
-    return 1;
-  }
-  fprintf(stderr, "[ERROR] Failed to connect to chessboard.  Exiting ...\n");
-  return 0;
-}
+#include <atomic>
+#include <chrono>
+#include <csignal>
+#include <memory>
+#include <thread>
 
-static void print_battery_level(void) {
-  const int level = cl_get_battery();
-  if (level >= 0)
-    printf("Battery level: %d%%\n", level);
-  else
-    fprintf(stderr, "[ERROR] Could not query the battery level\n");
-}
+namespace {
+std::atomic<bool> g_stop{false};
+void onSignal(int) { g_stop.store(true); }
+} // namespace
 
-static void print_sdk_version(void) {
-  char sdk_version[kRecommendedSdkVersionLength];
-  const size_t len = cl_version(sdk_version);
-  if (len > 0)
-    printf("[DEBUG] SDK version: %.*s\n", (int)len, sdk_version);
-  else
-    fprintf(stderr, "[ERROR] Could not get SDK version\n");
-}
+int main() {
+    std::signal(SIGINT, onSignal);
+    std::signal(SIGTERM, onSignal);
 
-static void print_mcu_version(void) {
-  char mcu_version[kRecommendedMcuVersionLength];
-  const size_t len = cl_get_mcu_version(mcu_version);
-  if (len > 0)
-    printf("MCU hardware version: %.*s\n", (int)len, mcu_version);
-  else
-    fprintf(stderr, "[ERROR] Could not query MCU hardware version\n");
-}
+    ScidBridge bridge;
+    bridge.setInitMessage("Chessnut EasyLink driver ready");
+    bridge.setSysInfo("Chessnut EasyLink driver v0.1");
 
-static void print_ble_version(void) {
-  char ble_version[kRecommendedBleVersionLength];
-  const size_t len = cl_get_ble_version(ble_version);
-  if (len > 0)
-    printf("BLE hardware version: %.*s\n", (int)len, ble_version);
-  else
-    fprintf(stderr, "[ERROR] Could not query BLE hardware version\n");
-}
+    MoveDetector detector;
+    Debouncer debouncer(std::chrono::milliseconds(300));
 
-static void print_welcome_message(void) {
+    // Debounced stable frames -> detector -> scid.
+    debouncer.setStableHandler([&](const std::string &placement) {
+        MoveDetector::Decision d = detector.onStableFrame(placement);
+        switch (d.type) {
+        case MoveDetector::Type::Move:
+            bridge.sendMove(d.uci);
+            break;
+        case MoveDetector::Type::Takeback:
+            for (int i = 0; i < d.count; ++i) {
+                bridge.sendTakeback();
+            }
+            break;
+        case MoveDetector::Type::None:
+        case MoveDetector::Type::Unknown:
+            break; // nothing to send (Unknown could trigger a resync later)
+        }
+        // Keep scid's getposition answer current.
+        bridge.setCurrentFen(detector.currentFullFen());
+    });
 
-}
+#ifdef USE_FAKE_BOARD
+    auto source = std::make_unique<FakeBoardSource>();
+#else
+    auto source = std::make_unique<EasyLinkSource>();
+#endif
 
-static void enable_d5_e4_leds(void) {
-  printf("Enabling LEDs for squares d5 and e4\n");
-  const char *leds[8] = 
-     {"00000000", 
-      "00000000", 
-      "00000000", 
-      "00010000",
-      "00001000",
-      "00000000",
-      "00000000",
-      "00000000"};
-  if (cl_led(leds) == 0)
-    fprintf(stderr, "[ERROR] Could not enable/disable LEDs\n");
-}
+    // Raw board frames -> debouncer (stamped now).
+    source->setFrameHandler([&](const std::string &placement) {
+        debouncer.onFrame(placement, Debouncer::Clock::now());
+    });
 
-static void print_file_count(void) {
-  const int count = cl_get_file_count();
-  if (count >= 0)
-    printf("Stored game files: %d\n", count);
-  else
-    fprintf(stderr, "[ERROR] Could not retrieve number of stored game files\n");
-}
+    if (!source->start()) {
+        // Could not bring the board up; tell scid nothing and exit non-zero.
+        return 1;
+    }
+    bridge.announceReady();
 
-int main(void) {
-  print_sdk_version();
+    // The scid read loop runs on its own thread (it blocks on stdin), while the
+    // main thread ticks the debouncer so pending frames can settle even when no
+    // new frame arrives.
+    std::thread scidThread([&] { bridge.runReadLoop(); });
 
-  if (!connect_to_chessboard()) return EXIT_FAILURE;
+    while (!g_stop.load() && !bridge.shouldQuit()) {
+        debouncer.tick(Debouncer::Clock::now());
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
 
-  print_mcu_version();
-  print_ble_version();
-  print_battery_level();
-  print_welcome_message();
-
-
-  enable_d5_e4_leds();
-  print_file_count();
-
-  printf("[DEBUG] Disconnecting from chessboard\n");
-  cl_disconnect();
-  getchar();
-  return EXIT_SUCCESS;
+    source->stop();
+    // Nudge the read loop to finish if it is still blocked on stdin.
+    if (scidThread.joinable()) {
+        scidThread.join();
+    }
+    return 0;
 }
