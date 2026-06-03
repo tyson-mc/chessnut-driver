@@ -64,27 +64,41 @@ else()
     target_sources(driver PRIVATE src/board/EasyLinkSource.cpp)
 
     # The SDK header (easy_link_c.h). Adjust to where the SDK lives in your tree.
+    # The SDK header (easy_link_c.h) and the vendored spdlog headers. Adjust
+    # the first path if easy_link_c.h lives elsewhere in your tree. spdlog was
+    # found at lib/spdlog/include (it vendors the whole repo).
     target_include_directories(driver PRIVATE
         ${CMAKE_SOURCE_DIR}/lib/include
         ${CMAKE_SOURCE_DIR}/lib/spdlog/include
     )
 
-    # spdlog header-only avoids building/linking its library.
-    target_compile_definitions(driver PRIVATE SPDLOG_HEADER_ONLY)
+    # spdlog headers live under lib/spdlog/include (added below). The vendored
+    # spdlog is used header-only here, so no spdlog library needs linking.
 
-    # The compiled SDK import library. On Windows this is typically easylink.lib
-    # (with easylink.dll at runtime). Point this at the real artifact.
+    # The compiled SDK library. You have lib/easylink_static.lib (static) plus
+    # lib/easylink.dll (dynamic) and lib/hidapi.lib (the SDK's USB/HID dep).
+    # Linking the STATIC lib means nothing extra to ship next to the .exe.
     find_library(EASYLINK_LIB
-        NAMES easylink EasyLinkSDK
+        NAMES easylink_static easylink EasyLinkSDK
         PATHS ${CMAKE_SOURCE_DIR}/lib
         PATH_SUFFIXES lib bin
     )
-    if(EASYLINK_LIB)
-        target_link_libraries(driver PRIVATE ${EASYLINK_LIB})
+    find_library(HIDAPI_LIB
+        NAMES hidapi
+        PATHS ${CMAKE_SOURCE_DIR}/lib
+        PATH_SUFFIXES lib bin
+    )
+    if(EASYLINK_LIB AND HIDAPI_LIB)
+        target_link_libraries(driver PRIVATE ${EASYLINK_LIB} ${HIDAPI_LIB})
+        # The SDK talks to USB HID; on Windows that needs these system libs.
+        if(WIN32)
+            target_link_libraries(driver PRIVATE setupapi)
+        endif()
     else()
         message(WARNING
-            "EasyLink SDK library not found. Set EASYLINK_LIB or build with "
-            "-DUSE_FAKE_BOARD=ON for a hardware-free build.")
+            "EasyLink SDK or hidapi library not found. Set EASYLINK_LIB / "
+            "HIDAPI_LIB, or build with -DUSE_FAKE_BOARD=ON for a hardware-free "
+            "build.")
     endif()
 endif()
 

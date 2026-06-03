@@ -15,6 +15,7 @@
 
 #ifdef USE_FAKE_BOARD
 #include "board/FakeBoardSource.h"
+#include <fstream>
 #else
 #include "board/EasyLinkSource.h"
 #endif
@@ -23,6 +24,7 @@
 #include <chrono>
 #include <csignal>
 #include <memory>
+#include <string>
 #include <thread>
 
 namespace {
@@ -30,7 +32,7 @@ std::atomic<bool> g_stop{false};
 void onSignal(int) { g_stop.store(true); }
 } // namespace
 
-int main() {
+int main(int argc, char **argv) {
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
 
@@ -83,12 +85,46 @@ int main() {
     // new frame arrives.
     std::thread scidThread([&] { bridge.runReadLoop(); });
 
+#ifdef USE_FAKE_BOARD
+    // TEST HOOK (fake build only): if a frames-file path is given as the first
+    // argument, read placement FENs from it -- one per line, blank lines and
+    // lines starting with '#' ignored -- and push them into the fake board with
+    // a small delay between frames so the debouncer behaves as it would with a
+    // real board. This is separate from stdin (which the scid loop owns).
+    std::thread frameThread;
+    if (argc > 1) {
+        std::string path = argv[1];
+        frameThread = std::thread([&, path] {
+            std::ifstream in(path);
+            std::string line;
+            while (in && !g_stop.load()) {
+                if (!std::getline(in, line)) {
+                    break;
+                }
+                if (line.empty() || line[0] == '#') {
+                    continue;
+                }
+                source->pushFrame(line);
+                std::this_thread::sleep_for(std::chrono::milliseconds(60));
+            }
+        });
+    }
+#else
+    (void)argc;
+    (void)argv;
+#endif
+
     while (!g_stop.load() && !bridge.shouldQuit()) {
         debouncer.tick(Debouncer::Clock::now());
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
     }
 
     source->stop();
+#ifdef USE_FAKE_BOARD
+    if (frameThread.joinable()) {
+        frameThread.join();
+    }
+#endif
     // Nudge the read loop to finish if it is still blocked on stdin.
     if (scidThread.joinable()) {
         scidThread.join();
