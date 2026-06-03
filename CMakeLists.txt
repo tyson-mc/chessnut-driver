@@ -120,4 +120,26 @@ if(BUILD_TESTS)
             -DTESTER=$<TARGET_FILE:test_detector>
             -P ${CMAKE_SOURCE_DIR}/test/cpp/run_piped.cmake
     )
+        if(NOT USE_FAKE_BOARD)
+        add_executable(test_trampoline test/cpp/test_trampoline.cpp
+                                       src/board/EasyLinkSource.cpp)
+        target_link_libraries(test_trampoline PRIVATE driver_core)
+
+        # Same SDK include + link as the driver target. EasyLinkSource.cpp
+        # needs easy_link_c.h and spdlog headers; it references cl_* symbols so
+        # the SDK lib must be on the link line (never invoked at runtime).
+        target_include_directories(test_trampoline PRIVATE
+            ${CMAKE_SOURCE_DIR}/lib/include
+            ${CMAKE_SOURCE_DIR}/lib/spdlog/include
+        )
+        if(EASYLINK_LIB AND HIDAPI_LIB)
+            target_link_libraries(test_trampoline PRIVATE
+                ${EASYLINK_LIB} ${HIDAPI_LIB})
+            if(WIN32)
+                target_link_libraries(test_trampoline PRIVATE setupapi)
+            endif()
+        endif()
+
+        add_test(NAME trampoline COMMAND test_trampoline)
+    endif()
 endif()

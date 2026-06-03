@@ -37,7 +37,10 @@
 // extern "C" via its #ifdef __cplusplus guard.
 #include "easy_link_c.h"
 
+struct EasyLinkSourceTest;  
+
 class EasyLinkSource : public BoardSource {
+  friend struct EasyLinkSourceTest;
   public:
     EasyLinkSource();
     ~EasyLinkSource() override;

@@ -1,0 +1,62 @@
+[
+{
+  "directory": "C:/test/Driver/build-real",
+  "command": "C:\\PROGRA~1\\MICROS~4\\2022\\COMMUN~1\\VC\\Tools\\MSVC\\1444~1.352\\bin\\Hostx64\\x64\\cl.exe  /nologo /TP -IC:\\test\\Driver\\src /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd /W4 /FoCMakeFiles\\driver_core.dir\\src\\chess\\Position.cpp.obj /FdCMakeFiles\\driver_core.dir\\driver_core.pdb /FS -c C:\\test\\Driver\\src\\chess\\Position.cpp",
+  "file": "C:\\test\\Driver\\src\\chess\\Position.cpp",
+  "output": "CMakeFiles\\driver_core.dir\\src\\chess\\Position.cpp.obj"
+},
+{
+  "directory": "C:/test/Driver/build-real",
+  "command": "C:\\PROGRA~1\\MICROS~4\\2022\\COMMUN~1\\VC\\Tools\\MSVC\\1444~1.352\\bin\\Hostx64\\x64\\cl.exe  /nologo /TP -IC:\\test\\Driver\\src /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd /W4 /FoCMakeFiles\\driver_core.dir\\src\\chess\\MoveDetector.cpp.obj /FdCMakeFiles\\driver_core.dir\\driver_core.pdb /FS -c C:\\test\\Driver\\src\\chess\\MoveDetector.cpp",
+  "file": "C:\\test\\Driver\\src\\chess\\MoveDetector.cpp",
+  "output": "CMakeFiles\\driver_core.dir\\src\\chess\\MoveDetector.cpp.obj"
+},
+{
+  "directory": "C:/test/Driver/build-real",
+  "command": "C:\\PROGRA~1\\MICROS~4\\2022\\COMMUN~1\\VC\\Tools\\MSVC\\1444~1.352\\bin\\Hostx64\\x64\\cl.exe  /nologo /TP -IC:\\test\\Driver\\src /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd /W4 /FoCMakeFiles\\driver_core.dir\\src\\board\\Debouncer.cpp.obj /FdCMakeFiles\\driver_core.dir\\driver_core.pdb /FS -c C:\\test\\Driver\\src\\board\\Debouncer.cpp",
+  "file": "C:\\test\\Driver\\src\\board\\Debouncer.cpp",
+  "output": "CMakeFiles\\driver_core.dir\\src\\board\\Debouncer.cpp.obj"
+},
+{
+  "directory": "C:/test/Driver/build-real",
+  "command": "C:\\PROGRA~1\\MICROS~4\\2022\\COMMUN~1\\VC\\Tools\\MSVC\\1444~1.352\\bin\\Hostx64\\x64\\cl.exe  /nologo /TP -IC:\\test\\Driver\\src /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd /W4 /FoCMakeFiles\\driver_core.dir\\src\\scid\\ScidBridge.cpp.obj /FdCMakeFiles\\driver_core.dir\\driver_core.pdb /FS -c C:\\test\\Driver\\src\\scid\\ScidBridge.cpp",
+  "file": "C:\\test\\Driver\\src\\scid\\ScidBridge.cpp",
+  "output": "CMakeFiles\\driver_core.dir\\src\\scid\\ScidBridge.cpp.obj"
+},
+{
+  "directory": "C:/test/Driver/build-real",
+  "command": "C:\\PROGRA~1\\MICROS~4\\2022\\COMMUN~1\\VC\\Tools\\MSVC\\1444~1.352\\bin\\Hostx64\\x64\\cl.exe  /nologo /TP -IC:\\test\\Driver\\lib\\include -IC:\\test\\Driver\\lib\\spdlog\\include -IC:\\test\\Driver\\src /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd /FoCMakeFiles\\driver.dir\\src\\main.cpp.obj /FdCMakeFiles\\driver.dir\\ /FS -c C:\\test\\Driver\\src\\main.cpp",
+  "file": "C:\\test\\Driver\\src\\main.cpp",
+  "output": "CMakeFiles\\driver.dir\\src\\main.cpp.obj"
+},
+{
+  "directory": "C:/test/Driver/build-real",
+  "command": "C:\\PROGRA~1\\MICROS~4\\2022\\COMMUN~1\\VC\\Tools\\MSVC\\1444~1.352\\bin\\Hostx64\\x64\\cl.exe  /nologo /TP -IC:\\test\\Driver\\lib\\include -IC:\\test\\Driver\\lib\\spdlog\\include -IC:\\test\\Driver\\src /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd /FoCMakeFiles\\driver.dir\\src\\board\\EasyLinkSource.cpp.obj /FdCMakeFiles\\driver.dir\\ /FS -c C:\\test\\Driver\\src\\board\\EasyLinkSource.cpp",
+  "file": "C:\\test\\Driver\\src\\board\\EasyLinkSource.cpp",
+  "output": "CMakeFiles\\driver.dir\\src\\board\\EasyLinkSource.cpp.obj"
+},
+{
+  "directory": "C:/test/Driver/build-real",
+  "command": "C:\\PROGRA~1\\MICROS~4\\2022\\COMMUN~1\\VC\\Tools\\MSVC\\1444~1.352\\bin\\Hostx64\\x64\\cl.exe  /nologo /TP /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd /FoCMakeFiles\\board_sim.dir\\test\\cpp\\board_sim.cpp.obj /FdCMakeFiles\\board_sim.dir\\ /FS -c C:\\test\\Driver\\test\\cpp\\board_sim.cpp",
+  "file": "C:\\test\\Driver\\test\\cpp\\board_sim.cpp",
+  "output": "CMakeFiles\\board_sim.dir\\test\\cpp\\board_sim.cpp.obj"
+},
+{
+  "directory": "C:/test/Driver/build-real",
+  "command": "C:\\PROGRA~1\\MICROS~4\\2022\\COMMUN~1\\VC\\Tools\\MSVC\\1444~1.352\\bin\\Hostx64\\x64\\cl.exe  /nologo /TP -IC:\\test\\Driver\\src /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd /FoCMakeFiles\\test_detector.dir\\test\\cpp\\test_detector.cpp.obj /FdCMakeFiles\\test_detector.dir\\ /FS -c C:\\test\\Driver\\test\\cpp\\test_detector.cpp",
+  "file": "C:\\test\\Driver\\test\\cpp\\test_detector.cpp",
+  "output": "CMakeFiles\\test_detector.dir\\test\\cpp\\test_detector.cpp.obj"
+},
+{
+  "directory": "C:/test/Driver/build-real",
+  "command": "C:\\PROGRA~1\\MICROS~4\\2022\\COMMUN~1\\VC\\Tools\\MSVC\\1444~1.352\\bin\\Hostx64\\x64\\cl.exe  /nologo /TP -IC:\\test\\Driver\\lib\\include -IC:\\test\\Driver\\lib\\spdlog\\include -IC:\\test\\Driver\\src /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd /FoCMakeFiles\\test_trampoline.dir\\test\\cpp\\test_trampoline.cpp.obj /FdCMakeFiles\\test_trampoline.dir\\ /FS -c C:\\test\\Driver\\test\\cpp\\test_trampoline.cpp",
+  "file": "C:\\test\\Driver\\test\\cpp\\test_trampoline.cpp",
+  "output": "CMakeFiles\\test_trampoline.dir\\test\\cpp\\test_trampoline.cpp.obj"
+},
+{
+  "directory": "C:/test/Driver/build-real",
+  "command": "C:\\PROGRA~1\\MICROS~4\\2022\\COMMUN~1\\VC\\Tools\\MSVC\\1444~1.352\\bin\\Hostx64\\x64\\cl.exe  /nologo /TP -IC:\\test\\Driver\\lib\\include -IC:\\test\\Driver\\lib\\spdlog\\include -IC:\\test\\Driver\\src /DWIN32 /D_WINDOWS /GR /EHsc /Zi /Ob0 /Od /RTC1 -std:c++17 -MDd /FoCMakeFiles\\test_trampoline.dir\\src\\board\\EasyLinkSource.cpp.obj /FdCMakeFiles\\test_trampoline.dir\\ /FS -c C:\\test\\Driver\\src\\board\\EasyLinkSource.cpp",
+  "file": "C:\\test\\Driver\\src\\board\\EasyLinkSource.cpp",
+  "output": "CMakeFiles\\test_trampoline.dir\\src\\board\\EasyLinkSource.cpp.obj"
+}
+]
