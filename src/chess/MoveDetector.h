@@ -32,7 +32,7 @@
 #ifndef DRIVER_MOVE_DETECTOR_H
 #define DRIVER_MOVE_DETECTOR_H
 
-#include "Position.h"
+#include "chess/Position.h"
 
 #include <string>
 #include <vector>

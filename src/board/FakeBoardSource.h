@@ -11,7 +11,7 @@
 #ifndef DRIVER_FAKE_BOARD_SOURCE_H
 #define DRIVER_FAKE_BOARD_SOURCE_H
 
-#include "BoardSource.h"
+#include "board/BoardSource.h"
 
 #include <string>
 #include <utility>

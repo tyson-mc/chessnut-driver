@@ -1,6 +1,6 @@
 // Debouncer.cpp -- see Debouncer.h for the design rationale.
 
-#include "Debouncer.h"
+#include "board/Debouncer.h"
 
 #include <utility>
 

@@ -3,7 +3,7 @@
 // Implementation of the hardware-backed BoardSource. See EasyLinkSource.h for
 // the design rationale (especially the trampoline + single-instance pattern).
 
-#include "EasyLinkSource.h"
+#include "board/EasyLinkSource.h"
 
 #include <spdlog/spdlog.h>
 
@@ -17,6 +17,8 @@ EasyLinkSource *EasyLinkSource::instance_ = nullptr;
 EasyLinkSource::EasyLinkSource() = default;
 
 EasyLinkSource::~EasyLinkSource() {
+    // Ensure we tear down hardware state and detach the trampoline even if the
+    // caller forgot to stop() explicitly.
     stop();
 }
 
@@ -26,15 +28,20 @@ void EasyLinkSource::setFrameHandler(FrameHandler handler) {
 
 bool EasyLinkSource::start() {
     if (running_) {
+        // Already live; nothing to do.
         return true;
     }
 
     if (instance_ != nullptr && instance_ != this) {
+        // Another EasyLinkSource already owns the SDK callback. The
+        // single-instance assumption has been violated.
         spdlog::error("EasyLinkSource: another instance is already running; "
                       "only one board source is supported.");
         return false;
     }
 
+    // Publish ourselves as the live instance BEFORE registering the callback,
+    // so a callback that fires immediately has a valid target.
     instance_ = this;
 
     // 1. Connect over HID. Per the SDK, if the board is not yet plugged in this

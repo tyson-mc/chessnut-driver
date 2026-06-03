@@ -9,14 +9,14 @@
 // the run loop. Build with -DUSE_FAKE_BOARD to swap in FakeBoardSource for a
 // hardware-free smoke test driven from stdin.
 
-#include "Debouncer.h"
-#include "MoveDetector.h"
-#include "ScidBridge.h"
+#include "board/Debouncer.h"
+#include "chess/MoveDetector.h"
+#include "scid/ScidBridge.h"
 
 #ifdef USE_FAKE_BOARD
-#include "FakeBoardSource.h"
+#include "board/FakeBoardSource.h"
 #else
-#include "EasyLinkSource.h"
+#include "board/EasyLinkSource.h"
 #endif
 
 #include <atomic>

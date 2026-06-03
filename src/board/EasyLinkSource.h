@@ -27,7 +27,7 @@
 #ifndef DRIVER_EASYLINK_SOURCE_H
 #define DRIVER_EASYLINK_SOURCE_H
 
-#include "BoardSource.h"
+#include "board/BoardSource.h"
 
 #include <cstddef>
 

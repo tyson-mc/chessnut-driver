@@ -10,8 +10,8 @@
 // It also directly unit-tests Position (FEN round-trips, full-FEN fields) and
 // the takeback logic.
 
-#include "MoveDetector.h"
-#include "Position.h"
+#include "chess/MoveDetector.h"
+#include "chess/Position.h"
 
 #include <cstdio>
 #include <iostream>

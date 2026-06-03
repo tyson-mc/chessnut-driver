@@ -1,6 +1,6 @@
 // MoveDetector.cpp -- see MoveDetector.h for the design rationale.
 
-#include "MoveDetector.h"
+#include "chess/MoveDetector.h"
 
 #include <cctype>
 #include <cstdlib>

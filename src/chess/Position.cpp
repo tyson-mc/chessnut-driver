@@ -1,6 +1,6 @@
 // Position.cpp -- see Position.h for the design rationale.
 
-#include "Position.h"
+#include "chess/Position.h"
 
 #include <cctype>
 #include <cstdlib>

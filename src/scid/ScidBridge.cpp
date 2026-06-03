@@ -4,7 +4,7 @@
 // Behaviour mirrors the project's fake_board.py, which is confirmed working
 // against the patched scidCommunity build.
 
-#include "ScidBridge.h"
+#include "scid/ScidBridge.h"
 
 #include <iostream>
 #include <string>
