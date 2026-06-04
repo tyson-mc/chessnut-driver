@@ -1,9 +1,49 @@
-out/
+# Build directories
 build/
-.vs/
-*.lib
-*.dll
+build-real/
+out/
+
+# CMake artifacts
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+CTestTestfile.cmake
+Testing/
+build.ninja
+compile_commands.json
+CTestCostData.txt
+
+# Compiled binaries / objects
 *.exe
 *.obj
-*.pdb
+*.o
+*.a
+
+# Windows build/debug artifacts
 *.ilk
+*.pdb
+*.exp
+
+# Generated libs (NOT vendored deps in lib/)
+build/*.lib
+build-real/*.lib
+build/*.dll
+build-real/*.dll
+
+# Generated test fixtures / output
+frames_opening.txt
+
+# Keep vendored dependencies
+!lib/easylink.dll
+!lib/easylink_static.lib
+!lib/hidapi.lib
+!lib/hidapi/
+!lib/include/
+!lib/spdlog/
+
+# Editor / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
