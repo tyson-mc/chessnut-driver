@@ -67,6 +67,8 @@
 // the driver cleanly. This means scid sees all moves before the process exits.
 
 #include "board/Debouncer.h"
+#include "board/LedController.h"
+#include "board/LedSink.h"
 #include "chess/MoveDetector.h"
 #include "scid/ScidBridge.h"
 
@@ -118,17 +120,45 @@ int main(int argc, char **argv) {
     MoveDetector detector;
     Debouncer debouncer(std::chrono::milliseconds(300));
 
-    // Debounced stable frames -> detector -> scid.
+    // Create the board source BEFORE the handlers so their [&] captures can see
+    // `ledCtrl`.
+#ifdef USE_FAKE_BOARD
+    auto source = std::make_unique<FakeBoardSource>();
+#else
+    auto source = std::make_unique<EasyLinkSource>();
+#endif
+
+    // Ask the board, through the optional LedSink capability interface, whether
+    // it can light squares. A board that supports LEDs (EasyLinkSource) yields
+    // a non-null sink; one that does not (FakeBoardSource) yields null. The
+    // controller takes the sink either way and no-ops when it is null, so the
+    // same wiring works for every board -- no concrete-type knowledge here.
+    LedSink *ledSink = dynamic_cast<LedSink *>(source.get());
+
+    // Live LED feedback: lights every square that differs from the committed
+    // position. Driven by RAW frames (instant lift/place feedback); the
+    // committed reference advances whenever the detector accepts a move or
+    // takeback. Null sink => no-op.
+    LedController ledCtrl(ledSink);
+    ledCtrl.setCommittedPlacement(detector.currentPlacement()); // start position
+
+    // Debounced stable frames -> detector -> scid. On a committed move or
+    // takeback the detector's position advances, so we re-point the LED
+    // controller's reference at it: the board now matches, the diff goes empty,
+    // and the highlight clears. An Unknown (illegal/incomplete) move does NOT
+    // advance the reference, so its squares stay lit.
     debouncer.setStableHandler([&](const std::string &placement) {
         MoveDetector::Decision d = detector.onStableFrame(placement);
         switch (d.type) {
         case MoveDetector::Type::Move:
             bridge.sendMove(d.uci);
+            ledCtrl.setCommittedPlacement(detector.currentPlacement());
             break;
         case MoveDetector::Type::Takeback:
             for (int i = 0; i < d.count; ++i) {
                 bridge.sendTakeback();
             }
+            ledCtrl.setCommittedPlacement(detector.currentPlacement());
             break;
         case MoveDetector::Type::None:
         case MoveDetector::Type::Unknown:
@@ -137,13 +167,11 @@ int main(int argc, char **argv) {
         bridge.setCurrentFen(detector.currentFullFen());
     });
 
-#ifdef USE_FAKE_BOARD
-    auto source = std::make_unique<FakeBoardSource>();
-#else
-    auto source = std::make_unique<EasyLinkSource>();
-#endif
-
+    // Raw frames feed BOTH the debouncer (move detection) and the LED
+    // controller (live lighting). The controller sees every frame unfiltered,
+    // so the lift/place lighting reacts instantly.
     source->setFrameHandler([&](const std::string &placement) {
+        ledCtrl.onRawFrame(placement);
         debouncer.onFrame(placement, Debouncer::Clock::now());
     });
 

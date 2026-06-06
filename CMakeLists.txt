@@ -38,6 +38,7 @@ add_library(driver_core STATIC
     src/chess/Position.cpp
     src/chess/MoveDetector.cpp
     src/board/Debouncer.cpp
+    src/board/LedController.cpp
     src/scid/ScidBridge.cpp
 )
 # src/ on the include path is what makes "chess/Position.h" etc. resolve.

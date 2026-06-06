@@ -28,8 +28,11 @@
 #define DRIVER_EASYLINK_SOURCE_H
 
 #include "board/BoardSource.h"
+#include "board/LedSink.h"
 
 #include <cstddef>
+#include <string>
+#include <vector>
 
 // Brings in the EXTERN_FLAGS / ABI macros and the SDK signatures. Included in
 // the header (not just the .cpp) because the trampoline declaration below needs
@@ -39,7 +42,7 @@
 
 struct EasyLinkSourceTest;  
 
-class EasyLinkSource : public BoardSource {
+class EasyLinkSource : public BoardSource, public LedSink {
   friend struct EasyLinkSourceTest;
   public:
     EasyLinkSource();
@@ -52,10 +55,20 @@ class EasyLinkSource : public BoardSource {
     EasyLinkSource(EasyLinkSource &&) = delete;
     EasyLinkSource &operator=(EasyLinkSource &&) = delete;
 
+    // --- BoardSource ---
     void setFrameHandler(FrameHandler handler) override;
     bool start() override;
     void stop() override;
     bool isRunning() const override;
+
+    // --- LedSink ---
+    // Light exactly the given squares (e.g. {"e2", "e4"}), turning every other
+    // square off; empty list clears the board. No-op returning false if the
+    // board is not running. The SDK wants an array of 8 strings of 8 chars
+    // (row 8 first, file a first, '1' = lit); these wrap that so callers work
+    // in algebraic squares and never touch the SDK's array format.
+    bool setLedSquares(const std::vector<std::string> &squares) override;
+    bool clearLeds() override;
 
   private:
     // The static trampoline the SDK calls; forwards to instance_. Carries the
@@ -64,6 +77,11 @@ class EasyLinkSource : public BoardSource {
 
     // Instance-side handling of a single SDK frame.
     void dispatchFrame(const char *fen, std::size_t len);
+
+    // Parse an algebraic square ("a1".."h8") into LED-grid row/col, where
+    // row 0 = rank 8 and col 0 = file a (matching the cl_led layout). Returns
+    // false if the string is not a valid square.
+    static bool squareToRowCol(const std::string &sq, int &row, int &col);
 
     FrameHandler handler_;
     bool running_ = false;

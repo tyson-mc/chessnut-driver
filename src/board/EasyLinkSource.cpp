@@ -7,6 +7,7 @@
 
 #include <spdlog/spdlog.h>
 
+#include <algorithm>
 #include <string>
 #include <utility>
 
@@ -123,4 +124,59 @@ void EasyLinkSource::dispatchFrame(const char *fen, std::size_t len) {
     // The SDK gives us a pointer + length. Copy into a std::string sized
     // exactly to len so we do not depend on NUL-termination, then hand it off.
     handler_(std::string(fen, len));
+}
+
+// --- LedSink ---------------------------------------------------------------
+
+bool EasyLinkSource::squareToRowCol(const std::string &sq, int &row, int &col) {
+    if (sq.size() != 2) {
+        return false;
+    }
+    char file = sq[0];
+    char rank = sq[1];
+    if (file < 'a' || file > 'h' || rank < '1' || rank > '8') {
+        return false;
+    }
+    col = file - 'a';      // 'a' -> 0 .. 'h' -> 7
+    row = '8' - rank;      // '8' -> 0 (row 8 first) .. '1' -> 7
+    return true;
+}
+
+bool EasyLinkSource::setLedSquares(const std::vector<std::string> &squares) {
+    if (!running_) {
+        spdlog::warn("EasyLinkSource: setLedSquares ignored; board not running.");
+        return false;
+    }
+
+    // Build the 8x8 grid of '0'/'1', row 8 first, file a first.
+    char rows[8][9];
+    for (auto &r : rows) {
+        std::fill(r, r + 8, '0');
+        r[8] = '\0';
+    }
+
+    for (const std::string &sq : squares) {
+        int row = 0, col = 0;
+        if (!squareToRowCol(sq, row, col)) {
+            spdlog::warn("EasyLinkSource: ignoring invalid LED square '{}'.", sq);
+            continue;
+        }
+        rows[row][col] = '1';
+    }
+
+    // cl_led wants an array of 8 char* into the row strings.
+    const char *leds[8];
+    for (int r = 0; r < 8; ++r) {
+        leds[r] = rows[r];
+    }
+
+    if (cl_led(leds) == 0) {
+        spdlog::error("EasyLinkSource: cl_led() failed.");
+        return false;
+    }
+    return true;
+}
+
+bool EasyLinkSource::clearLeds() {
+    return setLedSquares({});
 }
