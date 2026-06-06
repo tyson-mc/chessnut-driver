@@ -67,15 +67,17 @@
 // the driver cleanly. This means scid sees all moves before the process exits.
 
 #include "board/Debouncer.h"
+#include "board/LedController.h"
+#include "board/LedSink.h"
 #include "chess/MoveDetector.h"
 #include "scid/ScidBridge.h"
 
 #ifdef USE_FAKE_BOARD
 #include "board/FakeBoardSource.h"
-#include <cstdlib> 
+#include <cstdlib>   // std::getenv
 #include <fstream>
 #include <sstream>
-#include <windows.h>  
+#include <windows.h>   // add near the top with the other includes
 #else
 #include "board/EasyLinkSource.h"
 #endif
@@ -118,33 +120,45 @@ int main(int argc, char **argv) {
     MoveDetector detector;
     Debouncer debouncer(std::chrono::milliseconds(300));
 
-    // Create the board source BEFORE the stable handler, so the handler's
-    // [&] capture can see `led`. The real build exposes LED control via the
-    // concrete EasyLinkSource; the fake build has no board to light, so `led`
-    // stays null and every `if (led)` guard below is simply skipped.
+    // Create the board source BEFORE the handlers so their [&] captures can see
+    // `ledCtrl`.
 #ifdef USE_FAKE_BOARD
     auto source = std::make_unique<FakeBoardSource>();
-    EasyLinkSource *led = nullptr;
 #else
     auto source = std::make_unique<EasyLinkSource>();
-    EasyLinkSource *led = source.get(); // non-owning; source still owns it
 #endif
 
-    // Debounced stable frames -> detector -> scid (+ LED feedback).
+    // Ask the board, through the optional LedSink capability interface, whether
+    // it can light squares. A board that supports LEDs (EasyLinkSource) yields
+    // a non-null sink; one that does not (FakeBoardSource) yields null. The
+    // controller takes the sink either way and no-ops when it is null, so the
+    // same wiring works for every board -- no concrete-type knowledge here.
+    LedSink *ledSink = dynamic_cast<LedSink *>(source.get());
+
+    // Live LED feedback: lights every square that differs from the committed
+    // position. Driven by RAW frames (instant lift/place feedback); the
+    // committed reference advances whenever the detector accepts a move or
+    // takeback. Null sink => no-op.
+    LedController ledCtrl(ledSink);
+    ledCtrl.setCommittedPlacement(detector.currentPlacement()); // start position
+
+    // Debounced stable frames -> detector -> scid. On a committed move or
+    // takeback the detector's position advances, so we re-point the LED
+    // controller's reference at it: the board now matches, the diff goes empty,
+    // and the highlight clears. An Unknown (illegal/incomplete) move does NOT
+    // advance the reference, so its squares stay lit.
     debouncer.setStableHandler([&](const std::string &placement) {
         MoveDetector::Decision d = detector.onStableFrame(placement);
         switch (d.type) {
         case MoveDetector::Type::Move:
             bridge.sendMove(d.uci);
-            // Light the from/to squares as a persistent "last move" indicator.
-            if (led) led->setLedSquares({d.uci.substr(0, 2), d.uci.substr(2, 2)});
+            ledCtrl.setCommittedPlacement(detector.currentPlacement());
             break;
         case MoveDetector::Type::Takeback:
             for (int i = 0; i < d.count; ++i) {
                 bridge.sendTakeback();
             }
-            // Clear the highlight; the reversed move is no longer "last".
-            if (led) led->clearLeds();
+            ledCtrl.setCommittedPlacement(detector.currentPlacement());
             break;
         case MoveDetector::Type::None:
         case MoveDetector::Type::Unknown:
@@ -153,7 +167,11 @@ int main(int argc, char **argv) {
         bridge.setCurrentFen(detector.currentFullFen());
     });
 
+    // Raw frames feed BOTH the debouncer (move detection) and the LED
+    // controller (live lighting). The controller sees every frame unfiltered,
+    // so the lift/place lighting reacts instantly.
     source->setFrameHandler([&](const std::string &placement) {
+        ledCtrl.onRawFrame(placement);
         debouncer.onFrame(placement, Debouncer::Clock::now());
     });
 

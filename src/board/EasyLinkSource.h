@@ -28,6 +28,7 @@
 #define DRIVER_EASYLINK_SOURCE_H
 
 #include "board/BoardSource.h"
+#include "board/LedSink.h"
 
 #include <cstddef>
 #include <string>
@@ -41,7 +42,7 @@
 
 struct EasyLinkSourceTest;  
 
-class EasyLinkSource : public BoardSource {
+class EasyLinkSource : public BoardSource, public LedSink {
   friend struct EasyLinkSourceTest;
   public:
     EasyLinkSource();
@@ -54,26 +55,20 @@ class EasyLinkSource : public BoardSource {
     EasyLinkSource(EasyLinkSource &&) = delete;
     EasyLinkSource &operator=(EasyLinkSource &&) = delete;
 
+    // --- BoardSource ---
     void setFrameHandler(FrameHandler handler) override;
     bool start() override;
     void stop() override;
     bool isRunning() const override;
 
-    // --- LED control (real hardware only) --------------------------------
-    //
-    // The SDK lights squares via cl_led(const char *leds[8]): 8 strings of 8
-    // chars, row 8 first .. row 1 last, file a .. file h, '1' = lit, '0' = off.
-    // These helpers wrap that so callers work in algebraic squares ("e4") and
-    // never touch the SDK's array format.
-    //
-    // All are no-ops that return false if the board is not running.
-
+    // --- LedSink ---
     // Light exactly the given squares (e.g. {"e2", "e4"}), turning every other
-    // square off. Passing an empty list clears the board (same as clearLeds).
-    bool setLedSquares(const std::vector<std::string> &squares);
-
-    // Turn all LEDs off.
-    bool clearLeds();
+    // square off; empty list clears the board. No-op returning false if the
+    // board is not running. The SDK wants an array of 8 strings of 8 chars
+    // (row 8 first, file a first, '1' = lit); these wrap that so callers work
+    // in algebraic squares and never touch the SDK's array format.
+    bool setLedSquares(const std::vector<std::string> &squares) override;
+    bool clearLeds() override;
 
   private:
     // The static trampoline the SDK calls; forwards to instance_. Carries the

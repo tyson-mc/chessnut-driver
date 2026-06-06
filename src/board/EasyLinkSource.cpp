@@ -126,7 +126,7 @@ void EasyLinkSource::dispatchFrame(const char *fen, std::size_t len) {
     handler_(std::string(fen, len));
 }
 
-// --- LED control -----------------------------------------------------------
+// --- LedSink ---------------------------------------------------------------
 
 bool EasyLinkSource::squareToRowCol(const std::string &sq, int &row, int &col) {
     if (sq.size() != 2) {
