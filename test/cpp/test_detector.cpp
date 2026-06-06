@@ -162,9 +162,13 @@ static void runScenario(const Scenario &sc) {
             check(ok, sc.name + ": expected move " + st.uci + " got " +
                           (d.type == MoveDetector::Type::Move ? d.uci
                                                               : "<non-move>"));
+            det.commit(d); // onStableFrame is now pure; advance so the next
+                           // step diffs against this move's result.
         } else if (st.kind == "TAKEBACK") {
             check(d.type == MoveDetector::Type::Takeback,
                   sc.name + ": expected takeback");
+            det.commit(d); // unwind the history (previously a side effect of
+                           // onStableFrame).
         }
     }
 }

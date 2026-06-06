@@ -25,6 +25,10 @@ std::string MoveDetector::currentPlacement() const {
     return history_.back().placement();
 }
 
+bool MoveDetector::whiteToMove() const {
+    return history_.back().whiteToMove();
+}
+
 void MoveDetector::parseGrid(const std::string &placement, char grid[8][8]) {
     for (int r = 0; r < 8; ++r) {
         for (int c = 0; c < 8; ++c) {
@@ -47,7 +51,8 @@ void MoveDetector::parseGrid(const std::string &placement, char grid[8][8]) {
     }
 }
 
-MoveDetector::Decision MoveDetector::onStableFrame(const std::string &placement) {
+MoveDetector::Decision
+MoveDetector::onStableFrame(const std::string &placement) const {
     Decision d;
 
     // No change since the current position?
@@ -57,11 +62,11 @@ MoveDetector::Decision MoveDetector::onStableFrame(const std::string &placement)
     }
 
     // Takeback? Scan backwards through history for a position whose placement
-    // matches. The nearest match wins (fewest takebacks).
+    // matches. The nearest match wins (fewest takebacks). PURE: we only
+    // *measure* the unwind depth here; commit() performs the actual resize.
     for (int i = static_cast<int>(history_.size()) - 2; i >= 0; --i) {
         if (history_[i].placement() == placement) {
             int count = static_cast<int>(history_.size()) - 1 - i;
-            history_.resize(i + 1); // unwind to that position
             d.type = Type::Takeback;
             d.count = count;
             return d;
@@ -76,15 +81,44 @@ MoveDetector::Decision MoveDetector::onStableFrame(const std::string &placement)
         // Sanity: the move we deduced must actually reproduce the observed
         // placement. If not, we are out of sync.
         if (next.placement() == placement) {
-            history_.push_back(next);
             d.type = Type::Move;
             d.uci = m.uci();
+            d.move = m;  // hand back the resolved move so commit() needs no
+                         // stashed state to apply it.
             return d;
         }
     }
 
     d.type = Type::Unknown;
     return d;
+}
+
+void MoveDetector::commit(const Decision &d) {
+    switch (d.type) {
+    case Type::Move: {
+        // Apply the resolved move the decision carries, against the CURRENT
+        // committed position. Pure function of (history) + (decision): no
+        // stashed state, nothing to desync.
+        Position next = history_.back();
+        next.applyMove(d.move);
+        history_.push_back(next);
+        break;
+    }
+    case Type::Takeback: {
+        // Unwind by count, clamped so a stale/over-large count can never
+        // underflow the stack (the starting position always remains).
+        int newSize = static_cast<int>(history_.size()) - d.count;
+        if (newSize < 1) {
+            newSize = 1;
+        }
+        history_.resize(static_cast<std::size_t>(newSize));
+        break;
+    }
+    case Type::None:
+    case Type::Unknown:
+        // Nothing to apply.
+        break;
+    }
 }
 
 bool MoveDetector::deduceMove(const std::string &newPlacement, Move &out) const {

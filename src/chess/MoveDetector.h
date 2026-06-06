@@ -48,8 +48,13 @@ class MoveDetector {
 
     struct Decision {
         Type type = Type::None;
-        std::string uci;  // set when type == Move
+        std::string uci;  // set when type == Move (for scid + logging)
         int count = 0;    // number of takebacks when type == Takeback
+        Move move;        // set when type == Move: the resolved move. Makes the
+                          // Decision a complete, self-contained instruction that
+                          // commit() can apply with no detector-side stashed
+                          // state -- the least-coupled contract, which matters
+                          // for supporting other boards later.
     };
 
     MoveDetector();
@@ -60,14 +65,34 @@ class MoveDetector {
     // Seed from an arbitrary placement (e.g. board was set up mid-game).
     void resetFrom(const std::string &placement, bool whiteToMove);
 
-    // Feed the next STABLE placement frame. Returns what happened.
-    Decision onStableFrame(const std::string &placement);
+    // Deduce what the next STABLE placement frame MEANS. PURE: it computes a
+    // Decision and mutates nothing. The diff is taken against the current
+    // committed position (history_.back()), so repeated calls with different
+    // candidate frames are independent and safe -- a rejected move never
+    // advances the game. Advance only by passing the returned Decision to
+    // commit().
+    Decision onStableFrame(const std::string &placement) const;
+
+    // Apply a Decision previously returned by onStableFrame:
+    //   Move     -> push the resolved position onto the history.
+    //   Takeback -> unwind the history by count.
+    //   None /   -> no-op (nothing to apply).
+    //   Unknown
+    // Pure function of (current history) + (the decision handed back): the
+    // detector keeps NO cross-call pending state, so there is nothing to
+    // desync. REJECTING a move is simply "never call commit" -- the detector
+    // never moved, so there is nothing to roll back.
+    void commit(const Decision &d);
 
     // The current full FEN, for scid's getposition.
     std::string currentFullFen() const;
 
     // The current placement, for diagnostics/tests.
     std::string currentPlacement() const;
+
+    // Whose turn it is in the current committed position. Needed by the LED
+    // hint logic to tell which pieces are "own" (liftable to move next).
+    bool whiteToMove() const;
 
   private:
     // Attempt to deduce a single move from cur -> newPlacement. Returns true

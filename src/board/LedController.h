@@ -42,6 +42,7 @@
 #ifndef DRIVER_LED_CONTROLLER_H
 #define DRIVER_LED_CONTROLLER_H
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -73,6 +74,40 @@ class LedController {
     // committed placement.
     void clear();
 
+    // ENGINE-PLAY OVERLAY
+    // -------------------
+    // While a target is set, onRawFrame() lights EXACTLY these squares (the
+    // announced engine move's from/to) and IGNORES the committed-vs-raw diff.
+    // The board shows where the piece must go and keeps showing it regardless
+    // of what the player does -- a wrong placement does not change the lit set.
+    // That is the "no, put it HERE" reject behaviour for the opponent's move.
+    // Call clearTarget() (after the move is confirmed) to resume the normal
+    // diff rule; the next onRawFrame then renders against committed_ again.
+    void setTargetSquares(const std::vector<std::string> &squares);
+    void clearTarget();
+
+    // ADVISORY HINT MODE (analysis: guide through a loaded game)
+    // ----------------------------------------------------------
+    // Unlike the engine target overlay (which HOLDS a fixed set and ignores
+    // the board -- a reject), a hint is RECOMPUTED on every raw frame, because
+    // what to light depends on which piece is currently lifted. The chess
+    // logic for that lives outside this class (see chess/HintLeds.h); the
+    // caller supplies it as a function that maps a raw frame to "light these"
+    // or "no hint -> use the plain diff".
+    //
+    // While a hint provider is set, onRawFrame() consults it first: if it
+    // returns hint==true, those squares are lit; otherwise the normal
+    // committed-vs-raw diff is used. Pass nullptr to disable hinting and return
+    // to pure diff behaviour.
+    struct HintLeds {
+        bool hint = false;
+        std::vector<std::string> squares;
+    };
+    using HintProvider =
+        std::function<HintLeds(const std::string &rawPlacement)>;
+    void setHintProvider(HintProvider provider);
+    void clearHintProvider();
+
   private:
     // Parse a placement-only FEN into an 8x8 grid (0 = empty). row 0 = rank 8,
     // col 0 = file a -- the same convention used across the driver.
@@ -88,6 +123,15 @@ class LedController {
     std::string committed_;     // reference placement to diff against
     std::vector<std::string> lit_; // squares currently lit (to avoid redundant
                                     // SDK calls when nothing changed)
+
+    // Engine-play overlay: when active, the lit set is target_ (the announced
+    // engine move) instead of the committed-vs-raw diff. Empty/inactive by
+    // default, so normal play and analysis are unaffected.
+    std::vector<std::string> target_;
+    bool haveTarget_ = false;
+
+    // Advisory hint provider; null = disabled (pure diff behaviour).
+    HintProvider hintProvider_;
 };
 
 #endif // DRIVER_LED_CONTROLLER_H

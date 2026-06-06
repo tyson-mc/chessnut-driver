@@ -69,6 +69,7 @@
 #include "board/Debouncer.h"
 #include "board/LedController.h"
 #include "board/LedSink.h"
+#include "chess/HintLeds.h"
 #include "chess/MoveDetector.h"
 #include "scid/ScidBridge.h"
 
@@ -86,8 +87,11 @@
 #include <chrono>
 #include <csignal>
 #include <memory>
+#include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace {
 std::atomic<bool> g_stop{false};
@@ -142,6 +146,77 @@ int main(int argc, char **argv) {
     LedController ledCtrl(ledSink);
     ledCtrl.setCommittedPlacement(detector.currentPlacement()); // start position
 
+    // ENGINE-PLAY GATE STATE
+    // ----------------------
+    // When scid is running an engine game it announces the engine's reply via
+    // "enginemove <uci>". While such a move is pending, the only valid board
+    // input is that exact move: the board holds the target lit (reject) until
+    // the player makes it, then we answer "confirmmove" (scid must NOT
+    // re-apply). Outside this window the driver behaves exactly as before
+    // (analysis / the player's own turn): every detected move is emitted.
+    //
+    // THREADING: enginemove arrives on the scid READ-LOOP thread; the stable
+    // handler runs on the FRAME thread. The pending slot is shared, so a mutex
+    // guards it -- the same discipline ScidBridge uses for currentFen_.
+    std::mutex pendingMutex;
+    std::optional<std::string> pendingEngineMove;
+
+    // scid -> driver: "enginemove <uci>". Arm the gate and light the move's
+    // from/to as the overlay target. (Read-loop thread.)
+    bridge.setEngineMoveHandler([&](const std::string &uci) {
+        {
+            std::lock_guard<std::mutex> lk(pendingMutex);
+            pendingEngineMove = uci;
+        }
+        if (uci.size() >= 4) {
+            const std::string from = uci.substr(0, 2);
+            const std::string to   = uci.substr(2, 2);
+            ledCtrl.setTargetSquares({from, to});
+        }
+    });
+
+    // ANALYSIS MAINLINE-GUIDE STATE
+    // -----------------------------
+    // scid pushes "hints <uci> ..." (booked continuations from the current
+    // position, mainline first) on every position change while in analysis.
+    // The hint set is shared: written on the read-loop thread, read in the LED
+    // path (frame thread), so a mutex guards it.
+    std::mutex hintsMutex;
+    std::vector<std::string> hintMoves;
+
+    bridge.setHintsHandler([&](const std::vector<std::string> &moves) {
+        {
+            std::lock_guard<std::mutex> lk(hintsMutex);
+            hintMoves = moves;
+        }
+        // Force the LEDs to re-render at the new position even if no raw frame
+        // arrives immediately: feed the current committed placement back in so
+        // the resting-state hint (mainline next move) lights right away.
+        ledCtrl.onRawFrame(detector.currentPlacement());
+    });
+
+    // Hint provider: per raw frame, translate (committed, raw, side, hints)
+    // into the squares to light, or decline (-> plain diff). Pure logic lives
+    // in chess/HintLeds; this lambda just supplies the live committed position,
+    // side to move, and the current hint set under the lock.
+    ledCtrl.setHintProvider(
+        [&](const std::string &raw) -> LedController::HintLeds {
+            std::vector<std::string> moves;
+            {
+                std::lock_guard<std::mutex> lk(hintsMutex);
+                moves = hintMoves;
+            }
+            LedController::HintLeds out;
+            if (moves.empty()) {
+                return out; // no hint -> plain diff
+            }
+            HintResult r = computeHintLeds(detector.currentPlacement(), raw,
+                                           detector.whiteToMove(), moves);
+            out.hint = r.hint;
+            out.squares = r.squares;
+            return out;
+        });
+
     // Debounced stable frames -> detector -> scid. On a committed move or
     // takeback the detector's position advances, so we re-point the LED
     // controller's reference at it: the board now matches, the diff goes empty,
@@ -149,12 +224,44 @@ int main(int argc, char **argv) {
     // advance the reference, so its squares stay lit.
     debouncer.setStableHandler([&](const std::string &placement) {
         MoveDetector::Decision d = detector.onStableFrame(placement);
+
+        // Snapshot whether we are waiting on an announced engine move.
+        std::optional<std::string> expecting;
+        {
+            std::lock_guard<std::mutex> lk(pendingMutex);
+            expecting = pendingEngineMove;
+        }
+
+        if (expecting) {
+            // ENGINE PLAY, opponent's move pending: only the announced move is
+            // a valid input. Anything else is REJECTED -- do not commit, do not
+            // confirm, leave the target lit so the board keeps indicating it.
+            if (d.type == MoveDetector::Type::Move && d.uci == *expecting) {
+                detector.commit(d);                 // advance to the engine move
+                bridge.sendConfirmMove(d.uci);      // positive ack (no re-apply)
+                ledCtrl.clearTarget();              // resume the diff rule
+                ledCtrl.setCommittedPlacement(detector.currentPlacement());
+                bridge.setCurrentFen(detector.currentFullFen());
+                std::lock_guard<std::mutex> lk(pendingMutex);
+                pendingEngineMove.reset();
+            }
+            // else: reject. onStableFrame is pure, so the detector did NOT
+            // advance on the wrong move -- the next attempt re-deduces against
+            // the same committed position. Nothing to roll back.
+            return;
+        }
+
+        // NORMAL PATH (analysis / the player's own turn): accept and commit
+        // immediately, reproducing the previous deduce-and-commit-in-one
+        // semantics.
         switch (d.type) {
         case MoveDetector::Type::Move:
+            detector.commit(d);
             bridge.sendMove(d.uci);
             ledCtrl.setCommittedPlacement(detector.currentPlacement());
             break;
         case MoveDetector::Type::Takeback:
+            detector.commit(d);
             for (int i = 0; i < d.count; ++i) {
                 bridge.sendTakeback();
             }

@@ -37,6 +37,7 @@ option(BUILD_TESTS "Build the test suite" ON)
 add_library(driver_core STATIC
     src/chess/Position.cpp
     src/chess/MoveDetector.cpp
+    src/chess/HintLeds.cpp
     src/board/Debouncer.cpp
     src/board/LedController.cpp
     src/scid/ScidBridge.cpp

@@ -6,9 +6,11 @@
 
 #include "scid/ScidBridge.h"
 
+#include <cctype>
 #include <iostream>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -66,6 +68,41 @@ void ScidBridge::handleCommand(const std::string &line) {
         // Intentionally ignored (no reply), as in the harness.
     } else if (line == "sysinfo") {
         emit("info string " + sysInfo_);
+    } else if (line.rfind("enginemove ", 0) == 0) {
+        // Engine-play: scid announces the engine's reply. Forward the UCI to
+        // the registered handler (main lights it and arms the pending-move
+        // gate). We strip in case of trailing whitespace; the leading token is
+        // exactly "enginemove " (11 chars).
+        const std::string uci = strip(line.substr(11));
+        if (!uci.empty() && engineMoveHandler_) {
+            engineMoveHandler_(uci);
+        }
+    } else if (line == "hints" || line.rfind("hints ", 0) == 0) {
+        // "hints <uci> <uci> ..." -- booked continuations from the current
+        // position (mainline first). Bare "hints" = empty set = clear. Parse
+        // into a vector and forward; the LED meaning lives in main.
+        std::vector<std::string> moves;
+        if (line.size() > 6) {
+            std::string rest = line.substr(6);
+            std::size_t i = 0;
+            while (i < rest.size()) {
+                while (i < rest.size() &&
+                       std::isspace(static_cast<unsigned char>(rest[i]))) {
+                    ++i;
+                }
+                std::size_t start = i;
+                while (i < rest.size() &&
+                       !std::isspace(static_cast<unsigned char>(rest[i]))) {
+                    ++i;
+                }
+                if (i > start) {
+                    moves.push_back(rest.substr(start, i - start));
+                }
+            }
+        }
+        if (hintsHandler_) {
+            hintsHandler_(moves);
+        }
     } else if (line == "quit") {
         quit_.store(true);
     }
@@ -83,6 +120,10 @@ void ScidBridge::sendTakeback() {
 
 void ScidBridge::sendForward() {
     emit("forward");
+}
+
+void ScidBridge::sendConfirmMove(const std::string &uci) {
+    emit("confirmmove " + uci);
 }
 
 void ScidBridge::setCurrentFen(const std::string &fullFen) {

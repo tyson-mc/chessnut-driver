@@ -5,6 +5,7 @@
 #include "board/LedSink.h"
 
 #include <algorithm>
+#include <utility>
 
 LedController::LedController(LedSink *board) : board_(board) {}
 
@@ -68,7 +69,33 @@ void LedController::setCommittedPlacement(const std::string &placement) {
 }
 
 void LedController::onRawFrame(const std::string &placement) {
-    std::vector<std::string> squares = diffSquares(placement);
+    // Engine-play overlay active: the lit set is the announced move's squares,
+    // held steady regardless of what the player has physically done. Wrong
+    // placements do not change the lighting -- the board keeps showing the
+    // target until main confirms the move and calls clearTarget(). The target
+    // is already lit (by setTargetSquares), so there is nothing to recompute.
+    if (haveTarget_) {
+        return;
+    }
+
+    std::vector<std::string> squares;
+
+    // Advisory hint mode: ask the provider what to light for this raw frame.
+    // If it declines (hint == false), fall through to the plain diff. Unlike
+    // the engine target, this is recomputed every frame -- the lit set depends
+    // on which piece is currently lifted.
+    bool haveHintSquares = false;
+    if (hintProvider_) {
+        HintLeds h = hintProvider_(placement);
+        if (h.hint) {
+            squares = h.squares;
+            haveHintSquares = true;
+        }
+    }
+
+    if (!haveHintSquares) {
+        squares = diffSquares(placement);
+    }
 
     // Skip the SDK call if the lit set is unchanged. Sorting makes the
     // comparison order-independent (diffSquares already produces a stable
@@ -89,4 +116,40 @@ void LedController::clear() {
     if (board_ != nullptr) {
         board_->clearLeds();
     }
+}
+
+void LedController::setTargetSquares(const std::vector<std::string> &squares) {
+    haveTarget_ = true;
+    target_ = squares;
+
+    // Light the target now, reusing the same dedup as onRawFrame so an
+    // identical re-set does not re-hit the SDK. Sorting keeps the comparison
+    // order-independent.
+    std::vector<std::string> sorted = squares;
+    std::sort(sorted.begin(), sorted.end());
+    if (sorted == lit_) {
+        return;
+    }
+    lit_ = sorted;
+    if (board_ != nullptr) {
+        board_->setLedSquares(lit_);
+    }
+}
+
+void LedController::clearTarget() {
+    haveTarget_ = false;
+    target_.clear();
+    // Do NOT force the LEDs off here. The next onRawFrame re-renders against
+    // committed_; after a confirmed move committed_ == board, so the diff is
+    // empty and the LEDs clear naturally. (If a frame does not arrive promptly,
+    // the stale target stays lit only until the next raw frame, which on a live
+    // board is immediate.)
+}
+
+void LedController::setHintProvider(HintProvider provider) {
+    hintProvider_ = std::move(provider);
+}
+
+void LedController::clearHintProvider() {
+    hintProvider_ = nullptr;
 }
