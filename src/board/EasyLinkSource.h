@@ -30,6 +30,8 @@
 #include "board/BoardSource.h"
 
 #include <cstddef>
+#include <string>
+#include <vector>
 
 // Brings in the EXTERN_FLAGS / ABI macros and the SDK signatures. Included in
 // the header (not just the .cpp) because the trampoline declaration below needs
@@ -57,6 +59,22 @@ class EasyLinkSource : public BoardSource {
     void stop() override;
     bool isRunning() const override;
 
+    // --- LED control (real hardware only) --------------------------------
+    //
+    // The SDK lights squares via cl_led(const char *leds[8]): 8 strings of 8
+    // chars, row 8 first .. row 1 last, file a .. file h, '1' = lit, '0' = off.
+    // These helpers wrap that so callers work in algebraic squares ("e4") and
+    // never touch the SDK's array format.
+    //
+    // All are no-ops that return false if the board is not running.
+
+    // Light exactly the given squares (e.g. {"e2", "e4"}), turning every other
+    // square off. Passing an empty list clears the board (same as clearLeds).
+    bool setLedSquares(const std::vector<std::string> &squares);
+
+    // Turn all LEDs off.
+    bool clearLeds();
+
   private:
     // The static trampoline the SDK calls; forwards to instance_. Carries the
     // SDK ABI so it is assignable to cl_realtimeCallback.
@@ -64,6 +82,11 @@ class EasyLinkSource : public BoardSource {
 
     // Instance-side handling of a single SDK frame.
     void dispatchFrame(const char *fen, std::size_t len);
+
+    // Parse an algebraic square ("a1".."h8") into LED-grid row/col, where
+    // row 0 = rank 8 and col 0 = file a (matching the cl_led layout). Returns
+    // false if the string is not a valid square.
+    static bool squareToRowCol(const std::string &sq, int &row, int &col);
 
     FrameHandler handler_;
     bool running_ = false;

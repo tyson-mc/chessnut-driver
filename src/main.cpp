@@ -72,10 +72,10 @@
 
 #ifdef USE_FAKE_BOARD
 #include "board/FakeBoardSource.h"
-#include <cstdlib>   // std::getenv
+#include <cstdlib> 
 #include <fstream>
 #include <sstream>
-#include <windows.h>   // add near the top with the other includes
+#include <windows.h>  
 #else
 #include "board/EasyLinkSource.h"
 #endif
@@ -118,17 +118,33 @@ int main(int argc, char **argv) {
     MoveDetector detector;
     Debouncer debouncer(std::chrono::milliseconds(300));
 
-    // Debounced stable frames -> detector -> scid.
+    // Create the board source BEFORE the stable handler, so the handler's
+    // [&] capture can see `led`. The real build exposes LED control via the
+    // concrete EasyLinkSource; the fake build has no board to light, so `led`
+    // stays null and every `if (led)` guard below is simply skipped.
+#ifdef USE_FAKE_BOARD
+    auto source = std::make_unique<FakeBoardSource>();
+    EasyLinkSource *led = nullptr;
+#else
+    auto source = std::make_unique<EasyLinkSource>();
+    EasyLinkSource *led = source.get(); // non-owning; source still owns it
+#endif
+
+    // Debounced stable frames -> detector -> scid (+ LED feedback).
     debouncer.setStableHandler([&](const std::string &placement) {
         MoveDetector::Decision d = detector.onStableFrame(placement);
         switch (d.type) {
         case MoveDetector::Type::Move:
             bridge.sendMove(d.uci);
+            // Light the from/to squares as a persistent "last move" indicator.
+            if (led) led->setLedSquares({d.uci.substr(0, 2), d.uci.substr(2, 2)});
             break;
         case MoveDetector::Type::Takeback:
             for (int i = 0; i < d.count; ++i) {
                 bridge.sendTakeback();
             }
+            // Clear the highlight; the reversed move is no longer "last".
+            if (led) led->clearLeds();
             break;
         case MoveDetector::Type::None:
         case MoveDetector::Type::Unknown:
@@ -136,12 +152,6 @@ int main(int argc, char **argv) {
         }
         bridge.setCurrentFen(detector.currentFullFen());
     });
-
-#ifdef USE_FAKE_BOARD
-    auto source = std::make_unique<FakeBoardSource>();
-#else
-    auto source = std::make_unique<EasyLinkSource>();
-#endif
 
     source->setFrameHandler([&](const std::string &placement) {
         debouncer.onFrame(placement, Debouncer::Clock::now());
